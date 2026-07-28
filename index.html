@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>เกมจิ้มสปิกี้ผ้าห่อตัว (Spiki Swaddle Poke!)</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: manipulation;
+        }
+        body {
+            margin: 0;
+            padding: 0;
+            width: 100vw;
+            height: 100vh;
+            background: linear-gradient(135deg, #2b1f3d 0%, #4a3459 50%, #6e4870 100%);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            font-family: 'Sukhumvit Set', 'Chakra Petch', 'Segoe UI', Tahoma, sans-serif;
+            overflow: hidden;
+            color: #fff;
+        }
+
+        .header {
+            text-align: center;
+            position: absolute;
+            top: 20px;
+            z-index: 10;
+        }
+
+        h1 {
+            margin: 0 0 5px 0;
+            font-size: 26px;
+            text-shadow: 0 4px 10px rgba(0,0,0,0.5);
+            color: #ffd6e7;
+        }
+
+        .counter {
+            font-size: 20px;
+            background: rgba(0, 0, 0, 0.3);
+            padding: 6px 18px;
+            border-radius: 20px;
+            border: 1px solid rgba(255,255,255,0.2);
+            display: inline-block;
+        }
+
+        .game-container {
+            position: relative;
+            width: 320px;
+            height: 320px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+        }
+
+        /* รูปตัวสปิกี้ */
+        .spiki-avatar {
+            width: 280px;
+            height: 280px;
+            object-fit: contain;
+            transition: transform 0.05s ease-out;
+            filter: drop-shadow(0 15px 25px rgba(0,0,0,0.5));
+            transform-origin: center bottom;
+        }
+
+        /* เอฟเฟกต์ตัวโน้ต/ข้อความลอยขึ้น */
+        .pop-text {
+            position: absolute;
+            font-weight: bold;
+            font-size: 24px;
+            color: #ff9ee2;
+            text-shadow: 2px 2px 0px #000, -1px -1px 0 #000;
+            pointer-events: none;
+            animation: floatUp 0.8s forwards ease-out;
+            z-index: 20;
+        }
+
+        @keyframes floatUp {
+            0% {
+                opacity: 1;
+                transform: translateY(0) scale(0.8) rotate(0deg);
+            }
+            50% {
+                transform: translateY(-50px) scale(1.3) rotate(-10deg);
+            }
+            100% {
+                opacity: 0;
+                transform: translateY(-100px) scale(1) rotate(10deg);
+            }
+        }
+
+        /* ดาวประกาย */
+        .sparkle {
+            position: absolute;
+            width: 12px;
+            height: 12px;
+            background: #fff59d;
+            clip-path: polygon(50% 0%, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%);
+            pointer-events: none;
+            animation: explode 0.6s forwards ease-out;
+            z-index: 15;
+        }
+
+        @keyframes explode {
+            0% { opacity: 1; transform: translate(0, 0) scale(1); }
+            100% { opacity: 0; transform: translate(var(--dx), var(--dy)) scale(0); }
+        }
+
+        .hint {
+            position: absolute;
+            bottom: 30px;
+            font-size: 15px;
+            opacity: 0.8;
+            animation: pulse 1.5s infinite alternate;
+        }
+
+        @keyframes pulse {
+            0% { transform: scale(1); opacity: 0.6; }
+            100% { transform: scale(1.05); opacity: 1; }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="header">
+        <h1>🌯 จิ้มสปิกี้ผ้าห่อตัว!</h1>
+        <div class="counter">จำนวนการโดนจิ้ม: <span id="count">0</span> ครั้ง</div>
+    </div>
+
+    <div class="game-container" id="spikiArea">
+        <!-- ใส่ลิงก์รูปสปิกี้ผ้าห่อตัว -->
+        <img src="https://i.ibb.co/3ykG8Lq/spiki-swaddle.png" alt="Spiki Swaddled" class="spiki-avatar" id="spikiImg">
+    </div>
+
+    <div class="hint">👇 แตะจิ้มตัวน้องรัวๆ ให้ร้องเสียงหลงได้เลย!</div>
+
+    <script>
+        let count = 0;
+        const countEl = document.getElementById('count');
+        const spikiImg = document.getElementById('spikiImg');
+        const spikiArea = document.getElementById('spikiArea');
+
+        // รายการเสียงร้องหลงแบบข้อความ
+        const screams = [
+            "มย๊าาาา~!", "กิ๊ดดด!", "อ๊ากกกก!", "งืออออ!", 
+            "แง้~!", "อย่าจิ้มมม!", "Kyaaaa!", "เพี้ยนแล้ว!", "ย๊าาา~!"
+        ];
+
+        // ระบบเสียงร้องหลง (Web Audio API)
+        const AudioContext = window.AudioContext || window.webkitAudioContext;
+        let audioCtx = null;
+
+        function playScreamSound() {
+            if (!audioCtx) audioCtx = new AudioContext();
+
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+
+            // สุ่มความถี่เสียงแบบเพี้ยนหลงๆ (ระหว่าง 400Hz ถึง 1200Hz)
+            const startFreq = 400 + Math.random() * 600;
+            const endFreq = startFreq + (Math.random() > 0.5 ? 400 : -300);
+
+            osc.type = Math.random() > 0.5 ? 'sawtooth' : 'triangle'; // เสียงแบบแหลมๆ ตลกๆ
+            osc.frequency.setValueAtTime(startFreq, audioCtx.currentTime);
+            // เสียงแกว่งไปมาเหมือนเสียงร้องหลง
+            osc.frequency.exponentialRampToValueAtTime(Math.max(100, endFreq), audioCtx.currentTime + 0.25);
+
+            gain.gain.setValueAtTime(0.3, audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.25);
+
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+
+            osc.start();
+            osc.stop(audioCtx.currentTime + 0.25);
+        }
+
+        // เอฟเฟกต์การจิ้ม
+        function pokeSpiki(e) {
+            count++;
+            countEl.textContent = count;
+
+            // 1. เล่นเสียงร้องหลง
+            playScreamSound();
+
+            // 2. เอฟเฟกต์เด้งยวบยาบ (Squish and Bounce)
+            const randomRotate = (Math.random() - 0.5) * 30; // หมุนเอียงตัวตลกๆ
+            spikiImg.style.transform = `scale(1.3, 0.7) rotate(${randomRotate}deg)`;
+            
+            setTimeout(() => {
+                spikiImg.style.transform = `scale(0.85, 1.25) rotate(${-randomRotate * 0.5}deg)`;
+            }, 50);
+
+            setTimeout(() => {
+                spikiImg.style.transform = `scale(1, 1) rotate(0deg)`;
+            }, 150);
+
+            // ตำแหน่งที่จิ้ม
+            const rect = spikiArea.getBoundingClientRect();
+            let x = e.clientX ? e.clientX - rect.left : rect.width / 2;
+            let y = e.clientY ? e.clientY - rect.top : rect.height / 2;
+
+            // 3. แสดงข้อความร้องหลง
+            createPopText(x, y);
+
+            // 4. กระจายดาววิ้งๆ
+            createSparkles(x, y);
+        }
+
+        function createPopText(x, y) {
+            const text = document.createElement('div');
+            text.className = 'pop-text';
+            text.textContent = screams[Math.floor(Math.random() * screams.length)];
+            text.style.left = `${x - 30}px`;
+            text.style.top = `${y - 40}px`;
+            spikiArea.appendChild(text);
+
+            setTimeout(() => text.remove(), 800);
+        }
+
+        function createSparkles(x, y) {
+            for (let i = 0; i < 6; i++) {
+                const sparkle = document.createElement('div');
+                sparkle.className = 'sparkle';
+                sparkle.style.left = `${x}px`;
+                sparkle.style.top = `${y}px`;
+
+                const dx = (Math.random() - 0.5) * 160 + 'px';
+                const dy = (Math.random() - 0.5) * 160 + 'px';
+                sparkle.style.setProperty('--dx', dx);
+                sparkle.style.setProperty('--dy', dy);
+
+                spikiArea.appendChild(sparkle);
+                setTimeout(() => sparkle.remove(), 600);
+            }
+        }
+
+        // รองรับทั้งการแตะบน iPad และการคลิกเม้าส์
+        spikiArea.addEventListener('pointerdown', pokeSpiki);
+    </script>
+</body>
+</html>
